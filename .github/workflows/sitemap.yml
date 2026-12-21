@@ -1,0 +1,90 @@
+name: sitemap
+
+# Rebuilds sitemap.xml from the pages that actually exist on disk, so the sitemap
+# cannot drift from the site. The exclusions are the same ones the coverage check
+# uses, and the only ones: 404.html, files starting with _, everything under ar/,
+# and whatever .github/sitemap-skip.txt names with a reason above it.
+#
+# Before this, sitemap.xml was maintained by hand and the coverage check had been
+# failing on every push, which is how nine pages ended up in no sitemap at all.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sitemap
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rebuild sitemap.xml
+        env:
+          SITE: little-hearts-world
+        run: |
+          python3 - <<'PY'
+          import os, fnmatch, subprocess
+
+          REPO = os.environ['SITE']
+          base = 'https://msalah3003-blip.github.io/%s/' % REPO
+
+          skip = []
+          if os.path.exists('.github/sitemap-skip.txt'):
+              with open('.github/sitemap-skip.txt', encoding='utf-8') as fh:
+                  for line in fh:
+                      line = line.strip()
+                      if line and not line.startswith('#'):
+                          skip.append(line)
+
+          pages = []
+          for dirpath, dirnames, filenames in os.walk('.'):
+              dirnames[:] = [d for d in dirnames
+                             if d not in ('.git', '.github', 'node_modules', 'assets', 'vendor')]
+              for fn in sorted(filenames):
+                  if not fn.endswith('.html') or fn == '404.html' or fn.startswith('_'):
+                      continue
+                  rel = os.path.relpath(os.path.join(dirpath, fn), '.').replace(os.sep, '/')
+                  if rel.startswith('ar/'):
+                      continue
+                  if any(fnmatch.fnmatch(rel, p) for p in skip):
+                      continue
+                  url = base + (rel[:-len('index.html')] if rel.endswith('index.html') else rel)
+                  pages.append((url, rel))
+
+          pages.sort()
+
+          def lastmod(rel):
+              try:
+                  out = subprocess.run(['git', 'log', '-1', '--format=%ad', '--date=short', '--', rel],
+                                       capture_output=True, text=True, check=True).stdout.strip()
+                  return out
+              except Exception:
+                  return ''
+
+          lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+                   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+          for url, rel in pages:
+              lm = lastmod(rel)
+              lines.append('<url><loc>%s</loc>%s</url>' % (url, '<lastmod>%s</lastmod>' % lm if lm else ''))
+          lines.append('</urlset>')
+          with open('sitemap.xml', 'w', encoding='utf-8') as fh:
+              fh.write('\n'.join(lines) + '\n')
+          print('wrote %d URLs to sitemap.xml' % len(pages))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- sitemap.xml; then
+            echo "sitemap already current"
+            exit 0
+          fi
+          git add sitemap.xml
+          git commit -m "sitemap: regenerate from the pages on disk"
+          git push
