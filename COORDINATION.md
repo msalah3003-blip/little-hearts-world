@@ -12,7 +12,7 @@
 
 | وكيل · agent | ملف/مسار · path | بدأ · since | بيعمل إيه · doing |
 |---|---|---|---|
-| publish | كل صفحات HTML في الجذر + `en/` + `sitemap.xml` | 2026-12-25T11:45Z | إصلاحات الموقع: عرض الموبايل، إزالة بلوك الخدمات، إزالة popunder وbauval، صفحات فيديو بمشغّل، الصفحة الرئيسية وسhelf الفيديوهات · site fixes: mobile overflow, Services block, popunder, real video pages, home shelf |
+| — | — | — | مفيش أقفال دلوقتي · none right now |
 
 **الأدوار · roles:** `content` · `publish` · `ads` · `monitor` — الأدوار بس، مش أسماء داخلية ولا IDs.
 
@@ -46,3 +46,5 @@
 [2026-12-25T11:45Z] [publish] [كل صفحات HTML + sitemap.xml] [edit] قبل الدفع: إصلاح ٦ حاجات من تدقيق النهارده — (١) `img{max-width:100%}` و`overflow-wrap` في كل صفحة عشان ١٢ صفحة كانت أعرض من ٣٩٠ بكسل؛ (٢) شيل بلوك «خدمات» (AutoCAD/Revit/ترجمة/مونتاج) من `index.html` و`en/index.html` وسيبت سطر تواصل واحد؛ (٣) شيل popunder nap5k (٤ نسخ في كل صفحة) و٣ بلوكات bauval من كل الصفحات و`.github/page-skeleton.html`؛ (٤) ١٣ صفحة فيديو بقت فيها المشغّل الحقيقي والغلاف والعنوان الأصلي وهيدر القناة، منها ٨ صفحات جديدة لأحسن الحلقات؛ (٥) الصفحة الرئيسية: shelf الفيديوهات اتبنى من أحسن ٦ حلقات بأرقامها وتواريخها بالعربي؛ (٦) JSON-LD (Article/VideoObject/WebSite) على ٤٦ صفحة. متغيرش: الدومين، canonical، hreflang، سير عمل sitemap.
 
 [2026-12-25T11:45Z] [publish] [COORDINATION.md] [note] القفل اللي فوق بيتشال بعد ما الدفعة توصل وتتأكد على الموقع الحي؛ سطر التأكيد (commit + القياسات) بيتضاف في نفس اللحظة.
+
+[2026-12-25T11:52Z] [publish] [كل صفحات HTML + sitemap.xml] [note] الدفعة وصلت: commit `d9f8732` على `main` (فوق `371d49f`). التحقق على الصفحات المخدومة بعد النشر: ٤٨ رابط في sitemap كلهم 200؛ صفر `nap5k` وصفر `bauval` وصفر «خدمات»؛ قياس `document.documentElement.scrollWidth` عند ٣٩٠ بكسل على ٤٥ صفحة = ٣٩٠ بالظبط في كل واحدة (كان ٧٤٠ في ١٢ صفحة)؛ صفحات الفيديو فيها `youtube.com/embed`؛ الرئيسية بتعرض أحسن ٦ حلقات بأرقام المشاهدة؛ JSON-LD على ٤٦ صفحة. القفل اتشال. · landed and verified on the served pages.
