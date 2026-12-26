@@ -1,73 +1,98 @@
 # -*- coding: utf-8 -*-
-"""كل فيديو اتنشر على القناة لازم يكون له صفحة على الموقع.
+"""كل فيديو على القناة لازم يكون له صفحة على الموقع، والصفحة لازم تعرض الفيديو.
 
-المصدر: فيد المدونة (فيه لينك يوتيوب في كل مقال) — فيد يوتيوب بيرجّع 503 من عندنا.
-القاعدة: الفحص بيفشل لو فيديو له مقال جديد (آخر ٤٨ ساعة) وملهوش صفحة.
-القديم بيتطبع كتحذير، مش فشل، لأن الفجوات التاريخية معروفة.
-صفر مدخلات = فشل، مش نجاح."""
-import io, os, re, sys, json, datetime, urllib.request
+المصدر: قائمة رفع القناة نفسها (uploads playlist = UU + باقي معرّف القناة)،
+بتتقري من ytInitialData في صفحة البلاي ليست. مش الفيد (الفيد متأخر: ١٥ مدخل
+وآخر واحد ٢ ديسمبر ٢٠٢٦)، ومش المدونة: البوست جزء اختياري، مش شرط لوجود الصفحة.
+
+بيرجع:
+  2  لو القائمة مش مقروءة أو فاضية (صفر مدخلات = فشل، مش نجاح)
+  1  لو فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل الفيديو
+  0  لو كل فيديو على القناة له صفحة فيها المشغّل
+"""
+import io, os, re, sys, json, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FEED = 'https://little-hearts-world-tv.blogspot.com/feeds/posts/default?alt=json&max-results=500'
-WINDOW_H = 48
+CHANNEL = 'UC2NlKF0lTfjAIiQt0AsDnPQ'
+PLAYLIST = 'https://www.youtube.com/playlist?list=UU' + CHANNEL[2:]
+UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36'
+
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (check_videos)'})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'en'})
+    with urllib.request.urlopen(req, timeout=60) as r:
         return r.getcode(), r.read().decode('utf-8', 'replace')
+
+
+def channel_videos():
+    code, html = fetch(PLAYLIST)
+    print('playlist: HTTP %d · %d bytes' % (code, len(html.encode('utf-8'))))
+    if code != 200 or len(html) < 100000:
+        raise RuntimeError('playlist page not usable (%d bytes)' % len(html))
+    m = re.search(r'var ytInitialData\s*=\s*(\{.*?\});</script>', html, re.S)
+    if not m:
+        raise RuntimeError('ytInitialData not found')
+    data = json.loads(m.group(1))
+    out = {}
+
+    def walk(o):
+        if isinstance(o, dict):
+            if 'lockupViewModel' in o:
+                r = o['lockupViewModel']
+                vid = r.get('contentId')
+                title = (r.get('metadata', {}).get('lockupMetadataViewModel', {})
+                         .get('title', {}).get('content')) or ''
+                if vid and re.fullmatch(r'[A-Za-z0-9_-]{11}', vid):
+                    out[vid] = title
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    walk(data)
+    return out
+
 
 def main():
     try:
-        code, body = fetch(FEED)
+        videos = channel_videos()
     except Exception as e:
-        print('FAIL: مش قادر أقرا فيد المدونة:', e)
+        print('FAIL: مش قادر أقرا قائمة القناة:', e)
         return 2
-    print('feed: HTTP %d · %d bytes' % (code, len(body.encode())))
-    if code != 200 or len(body) < 2000:
-        print('FAIL: رد مش صالح — مفيش فحص')
-        return 2
-    d = json.loads(body)
-    entries = d['feed'].get('entry', [])
-    total = int(d['feed']['openSearch$totalResults']['$t'])
-    print('posts read: %d (feed total %d)' % (len(entries), total))
-    if not entries:
-        print('FAIL: صفر مقالات — مفيش فحص')
+    print('videos on the channel: %d' % len(videos))
+    if not videos:
+        print('FAIL: صفر فيديوهات — مفيش فحص')
         return 2
 
-    now = datetime.datetime.now(datetime.timezone.utc)
-    vid = {}
-    for e in entries:
-        html = e.get('content', {}).get('$t', '') or ''
-        title = e['title']['$t']
-        pub = datetime.datetime.fromisoformat(e['published']['$t'].replace('Z', '+00:00'))
-        ids = set(re.findall(r'youtube\.com/(?:shorts|embed)/([A-Za-z0-9_-]{11})', html))
-        ids |= set(re.findall(r'youtube\.com/watch\?v=([A-Za-z0-9_-]{11})', html))
-        for v in ids:
-            prev = vid.get(v)
-            if prev is None or pub > prev[1]:
-                vid[v] = (title, pub)
-
-    pages = set()
+    # فيديو معرّفه بيبدأ بـ _ مينفعش اسم الملف يبدأ بـ _ (الـworkflows بتتخطاه)،
+    # فبندوّر على المشغّل في أي صفحة على الموقع، والملف لازم يكون موجود باسم المعرّف.
+    embedded = set()
     for f in os.listdir(REPO):
         if f.endswith('.html'):
-            html = io.open(os.path.join(REPO, f), encoding='utf-8').read()
-            pages.update(re.findall(r'youtube\.com/embed/([A-Za-z0-9_-]{11})', html))
+            embedded.update(re.findall(r'youtube\.com/embed/([A-Za-z0-9_-]{11})',
+                                       io.open(os.path.join(REPO, f), encoding='utf-8', errors='replace').read()))
+    no_page, no_player = [], []
+    for vid, title in sorted(videos.items()):
+        if not os.path.exists(os.path.join(REPO, vid + '.html')):
+            no_page.append((vid, title))
+        elif vid not in embedded:
+            no_player.append((vid, title))
 
-    print('videos in posts: %d · video pages on disk: %d' % (len(vid), len(pages)))
-    missing = [(v, t, p) for v, (t, p) in vid.items() if v not in pages]
-    fresh = [(v, t, p) for v, t, p in missing if (now - p).total_seconds() < WINDOW_H * 3600]
-    old = [(v, t, p) for v, t, p in missing if (now - p).total_seconds() >= WINDOW_H * 3600]
-
-    print('missing pages: %d (جديد %d · قديم %d)' % (len(missing), len(fresh), len(old)))
-    for v, t, p in sorted(fresh, key=lambda x: x[2], reverse=True):
-        print('  FAIL %s · %s · نُشر %s' % (v, t[:50], p.strftime('%Y-%m-%dT%H:%MZ')))
-    for v, t, p in sorted(old, key=lambda x: x[2], reverse=True):
-        print('  warn %s · %s · نُشر %s' % (v, t[:50], p.strftime('%Y-%m-%dT%H:%MZ')))
-    if fresh:
-        print('FAIL: فيديو جديد من غير صفحة')
+    print('video pages on disk: %d' % (len(videos) - len(no_page)))
+    print('pages with the video player: %d' % (len(videos) - len(no_page) - len(no_player)))
+    print('videos with no page: %d' % len(no_page))
+    for vid, title in no_page:
+        print('  NO PAGE  %s · %s' % (vid, title[:60]))
+    print('pages without the player: %d' % len(no_player))
+    for vid, title in no_player:
+        print('  NO PLAYER %s · %s' % (vid, title[:60]))
+    if no_page or no_player:
+        print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل')
         return 1
-    print('OK: مفيش فيديو جديد من غير صفحة')
+    print('OK: كل فيديو على القناة له صفحة فيها المشغّل')
     return 0
+
 
 if __name__ == '__main__':
     sys.exit(main())

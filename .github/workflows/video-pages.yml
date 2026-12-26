@@ -2,12 +2,13 @@ name: video pages
 
 # A video published on the channel with no page on the site breaks the chain
 # video -> page -> post, and nothing notices: the page simply does not exist.
-# This job reads the blog feed (every episode post carries its video link),
-# collects the video ids, and fails when an id published in the last 48 hours
-# has no page on disk. Older gaps are printed as warnings, not failures.
+# This job reads the channel's own uploads list (the uploads playlist page),
+# not the blog feed (the feed is stale) and not the blog posts (a post is
+# optional, not a condition for having a page). It fails when any video on the
+# channel has no page on disk, or has a page without the video player.
 #
-# Zero inputs is a failure, not a pass: if the feed cannot be read or comes
-# back empty, the job fails instead of reporting a clean result.
+# Zero inputs is a failure, not a pass: if the channel list cannot be read or
+# comes back empty, the job fails instead of reporting a clean result.
 
 on:
   schedule:
