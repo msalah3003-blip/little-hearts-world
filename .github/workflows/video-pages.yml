@@ -12,7 +12,9 @@ name: video pages
 
 on:
   schedule:
-    - cron: '20 6 * * *'
+    # hourly: a video that goes up at 05:51 is caught at 06:20, not the next day.
+    # The check itself is one HTTP request plus a scan of the pages on disk.
+    - cron: '20 * * * *'
   push:
     branches: [main]
     paths:

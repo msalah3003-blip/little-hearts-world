@@ -1,0 +1,7 @@
+# Pages kept out of the sitemap on purpose, one pattern per line, reason above.
+#
+# 73mxodQUa9w.html: redirect stub. The birds-on-a-wire video's own YouTube
+# description points at this id, which is not on the channel any more (the video
+# was re-uploaded as 8EnAW4SNYfA). The stub keeps that link from 404ing; the real
+# page 8EnAW4SNYfA.html is in the sitemap.
+73mxodQUa9w.html
