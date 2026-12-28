@@ -87,6 +87,18 @@ def main():
     print('pages without the player: %d' % len(no_player))
     for vid, title in no_player:
         print('  NO PLAYER %s · %s' % (vid, title[:60]))
+    # صفحات لفيديوهات مش على قائمة القناة العامة (اتشالت أو بقت unlisted).
+    # مش فشل: الصفحة موجودة والفيديو ممكن يشتغل من اللينك، بس لازم تتعرف.
+    on_disk = set()
+    for f in os.listdir(REPO):
+        if f.endswith('.html'):
+            on_disk.update(re.findall(r'youtube\.com/embed/([A-Za-z0-9_-]{11})',
+                                      io.open(os.path.join(REPO, f), encoding='utf-8', errors='replace').read()))
+    unlisted = sorted(v for v in on_disk if v not in videos)
+    print('pages whose video is not in the public channel list: %d' % len(unlisted))
+    for v in unlisted:
+        print('  UNLISTED %s' % v)
+
     if no_page or no_player:
         print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل')
         return 1

@@ -10,3 +10,10 @@
 # never went public; the episode came out as jiQuC3V-3_I, whose page is in
 # the sitemap. The stub keeps any link to the old id from 404ing.
 vqsOoGir1-Y.html
+#
+# eshb0_S9LXY.html / l7T7QVztHU0.html: redirect stubs. Both ids were the
+# giraffe episode uploaded more than once; they are no longer in the channel's
+# public list, so their pages point at the listed upload, xGI9XsHHOsE.html,
+# which is in the sitemap and carries the full write-up.
+eshb0_S9LXY.html
+l7T7QVztHU0.html
