@@ -5,3 +5,8 @@
 # was re-uploaded as 8EnAW4SNYfA). The stub keeps that link from 404ing; the real
 # page 8EnAW4SNYfA.html is in the sitemap.
 73mxodQUa9w.html
+#
+# vqsOoGir1-Y.html: redirect stub. That id was the scheduled premiere and it
+# never went public; the episode came out as jiQuC3V-3_I, whose page is in
+# the sitemap. The stub keeps any link to the old id from 404ing.
+vqsOoGir1-Y.html
