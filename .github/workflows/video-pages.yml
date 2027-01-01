@@ -22,7 +22,10 @@ on:
     branches: [main]
     paths:
       - '*.html'
+      - 'sitemap.xml'
       - 'tools/check_videos.py'
+      - 'tools/autopage.py'
+      - 'tools/page_template.tpl'
   workflow_dispatch:
 
 permissions:
