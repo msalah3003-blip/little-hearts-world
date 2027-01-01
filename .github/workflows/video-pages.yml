@@ -47,10 +47,12 @@ jobs:
       - name: page for every episode that has none
         run: |
           python3 tools/autopage.py
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name "video pages bot"
-            git config user.email "actions@users.noreply.github.com"
-            git add -A -- '*.html' sitemap.xml
+          git config user.name "video pages bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A -- '*.html' sitemap.xml
+          if git diff --cached --quiet; then
+            echo "no page was missing: nothing to commit"
+          else
             git commit -m "auto: page for an episode that had none"
             git push
           fi

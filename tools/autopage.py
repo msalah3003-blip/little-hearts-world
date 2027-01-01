@@ -161,6 +161,7 @@ def sitemap_add(vid, iso):
 
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True          # من غير __pycache__ في الشجرة
     import check_videos
 
     try:
