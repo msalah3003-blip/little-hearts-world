@@ -99,8 +99,36 @@ def main():
     for v in unlisted:
         print('  UNLISTED %s' % v)
 
-    if no_page or no_player:
-        print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل')
+    # مصالحة يومية على المخدوم: كل فيديو على القناة لازم صفحته ترجع 200 فعليًا،
+    # مش مجرد ملف على الديسك. الـdeploy ممكن يتأخر أو يفشل من غير ما حد ياخد باله.
+    LIVE = 'https://msalah3003-blip.github.io/little-hearts-world/%s.html'
+    live_bad = []
+    for vid in sorted(videos):
+        # معرّف بيبدأ بـ_ : الملف باسم المعرّف بيبقى redirect، والصفحة الحقيقية
+        # باسم من غير الشرطة السفلية (الـworkflows بتتخطى أي ملف يبدأ بـ_).
+        targets = [vid] + ([vid.lstrip('_')] if vid.startswith('_') else [])
+        ok_live = False
+        why = ''
+        for tgt in targets:
+            try:
+                req = urllib.request.Request(LIVE % tgt, headers={'User-Agent': UA})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    code, body = r.getcode(), r.read().decode('utf-8', 'replace')
+            except Exception as e:
+                why = 'ERR %s' % e
+                continue
+            if code == 200 and ('youtube.com/embed/' + vid) in body:
+                ok_live = True
+                break
+            why = 'HTTP %s, player %s' % (code, ('youtube.com/embed/' + vid) in body)
+        if not ok_live:
+            live_bad.append((vid, why))
+    print('videos whose served page is not 200 with the player: %d' % len(live_bad))
+    for vid, why in live_bad:
+        print('  NOT SERVED %s · %s' % (vid, why))
+
+    if no_page or no_player or live_bad:
+        print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل، أو صفحة مش مخدومة')
         return 1
     print('OK: كل فيديو على القناة له صفحة فيها المشغّل')
     return 0

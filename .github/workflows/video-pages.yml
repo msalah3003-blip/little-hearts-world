@@ -12,8 +12,11 @@ name: video pages
 
 on:
   schedule:
-    # hourly: a video that goes up at 05:51 is caught at 06:20, not the next day.
-    # The check itself is one HTTP request plus a scan of the pages on disk.
+    # Every 15 minutes through the publishing window (02:00-08:00 UTC), hourly
+    # the rest of the day. An episode that goes up at 03:30 UTC is seen at 03:35,
+    # not 04:20. The check is one playlist request, a scan of the pages on disk,
+    # and one HTTP GET per video against the served site.
+    - cron: '*/15 2-8 * * *'
     - cron: '20 * * * *'
   push:
     branches: [main]
