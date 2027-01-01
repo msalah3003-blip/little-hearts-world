@@ -10,6 +10,8 @@ name: sitemap coverage
 #   - everything under ar/ (the language alias pages that only switch language)
 #   - anything listed one per line in .github/sitemap-skip.txt, with a reason
 #     comment above it, when a page is deliberately kept out of the sitemap
+#   - any page that carries <meta name="robots" content="noindex">: it is not
+#     offered to search engines, so the sitemap must not offer it either
 
 on:
   push:
@@ -60,6 +62,11 @@ jobs:
                       continue
                   if any(fnmatch.fnmatch(rel, pat) for pat in skip):
                       continue
+                  # صفحة noindex مش معروضة على محركات البحث، فمش لازم تكون في
+                  # السايت ماب. الصفحة الرفيعة المؤقتة بتتحط noindex لحد ما تترقّى.
+                  with open(rel, encoding='utf-8', errors='replace') as fh:
+                      if re.search(r'<meta[^>]+name=["\']robots["\'][^>]*noindex', fh.read()):
+                          continue
                   url = base + (rel[:-len('index.html')] if rel.endswith('index.html') else rel)
                   if url not in locs:
                       missing.append(rel)

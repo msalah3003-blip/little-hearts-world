@@ -132,6 +132,16 @@ def build(vid, title, iso, desc):
           "uploadDate": iso, "inLanguage": "ar",
           "publisher": {"@type": "Organization", "name": "عالم القلوب الصغيرة", "url": SITE},
           "mainEntityOfPage": {"@type": "WebPage", "@id": SITE + vid + ".html"}}
+    # صفحة رفيعة = noindex,follow: الزائر يوصل (٢٠٠)، محركات البحث ما تفهرسهاش،
+    # والسايت ماب ما يعرضهاش. بتتشال منها علامة الـnoindex لما تترقّى.
+    tpl = tpl.replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
+                      '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+                      '<meta name="robots" content="noindex,follow">', 1)
+    note = ('<p class="thin-note" data-thin="1" style="margin:0 0 16px;padding:10px 14px;'
+            'border:1px solid rgba(255,122,89,.35);border-radius:10px;color:#E8E4DF;'
+            'font-size:.9rem;line-height:1.6">النسخة الكاملة بالمصادر قريبًا. '
+            'الحلقة نفسها موجودة في المشغّل فوق.</p>')
+    tpl = re.sub(r'(<p class="vmeta">.*?</p>)', r'\1\n' + note.replace('\\', '\\\\'), tpl, count=1, flags=re.S)
     if iso:
         tpl = (tpl.replace('{{DATE_ISO}}', iso).replace('{{DATE_AR}}', ar_date(iso)))
     else:
@@ -188,11 +198,11 @@ def main():
         title = info.get('title') or videos.get(vid) or vid
         iso = info.get('iso') or dates.get(vid, {}).get('iso', '')
         io.open(path, 'w', encoding='utf-8').write(build(vid, title, iso, info.get('desc', '')))
-        added = sitemap_add(vid, iso)
+        # مش بنضيفها للسايت ماب وهي رفيعة: بتدخل الخريطة لما تترقّى بمصادر.
         made.append(vid)
-        print('  built %s (%d bytes, sitemap %s) · %s'
-              % (path, os.path.getsize(path), 'updated' if added else 'already there', title[:40]))
-    print('pages built: %d' % len(made))
+        print('  built %s (%d bytes, thin: noindex + not in the sitemap) · %s'
+              % (path, os.path.getsize(path), title[:40]))
+    print('thin pages built: %d' % len(made))
     if made:
         print('::notice::auto-built pages for %d video(s) that had none: %s'
               % (len(made), ' '.join(made)))

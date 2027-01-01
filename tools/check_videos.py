@@ -10,7 +10,7 @@
   1  لو فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل الفيديو
   0  لو كل فيديو على القناة له صفحة فيها المشغّل
 """
-import io, os, re, sys, json, urllib.request
+import io, os, re, sys, json, time, datetime, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHANNEL = 'UC2NlKF0lTfjAIiQt0AsDnPQ'
@@ -142,7 +142,37 @@ def main():
     for vid, why in live_bad:
         print('  NOT SERVED %s · %s' % (vid, why))
 
-    if no_page or no_player or live_bad:
+    # صفحة رفيعة (اتولّدت تلقائيًا من وصف الحلقة) مسموحة كحل مؤقت: ٢٠٠ للزائر،
+    # noindex للمحرك، ومش في السايت ماب. المسموح ٢٤ ساعة بس — بعدها لازم تكون
+    # اترقّت بمصادر، وإلا الروتين اليومي مش شغال وده بيوقف الفحص.
+    thin = []
+    for name in sorted(os.listdir(REPO)):
+        if not name.endswith('.html'):
+            continue
+        try:
+            body = io.open(os.path.join(REPO, name), encoding='utf-8', errors='replace').read()
+        except Exception:
+            continue
+        if 'data-thin="1"' not in body:
+            continue
+        m = re.search(r'<time datetime="([^"]+)"', body)
+        age_h = None
+        if m:
+            try:
+                d = datetime.datetime.fromisoformat(m.group(1).replace('Z', '+00:00'))
+                age_h = (datetime.datetime.now(datetime.timezone.utc) - d).total_seconds() / 3600.0
+            except Exception:
+                age_h = None
+        thin.append((name, age_h))
+    stale = [(n, a) for n, a in thin if a is None or a > 24]
+    print('thin pages (noindex, not in the sitemap): %d' % len(thin))
+    for n, a in thin:
+        print('  THIN %s · age %s' % (n, ('%.1fh' % a) if a is not None else 'unknown'))
+    print('thin pages older than 24 hours: %d' % len(stale))
+    for n, a in stale:
+        print('  STALE THIN %s · %s' % (n, ('%.1fh' % a) if a is not None else 'no publish date'))
+
+    if no_page or no_player or live_bad or stale:
 
         print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل، أو صفحة مش مخدومة')
         return 1
