@@ -18,14 +18,14 @@ chain, and the coverage workflow keeps the sitemap honest either way.
 Exit codes: 0 when there is nothing to do or the pages were written,
 2 when the feed cannot be read (zero inputs is a failure, never a pass).
 """
-import io, json, os, re, sys, urllib.request, html as H, datetime
+import io, json, os, re, sys, time, urllib.request, html as H, datetime
 
 UA = 'Mozilla/5.0 (compatible; little-hearts-world page builder)'
 SITE = 'https://msalah3003-blip.github.io/little-hearts-world/'
 CHID = 'UC2NlKF0lTfjAIiQt0AsDnPQ'
 FEED = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + CHID
 WINDOW_DAYS = 14
-TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page_template.html')
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page_template.tpl')
 
 AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
              'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
@@ -46,27 +46,54 @@ def ar_date(iso):
 
 
 def feed_entries():
-    xml = fetch(FEED)
-    out = []
+    """تاريخ النشر لكل فيديو من فيد القناة. الفيد بيتهدد بالرفض (503) من عناوين
+    الـrunners، فهو مصدر مساعد مش شرط: القائمة نفسها بتيجي من صفحة البلاي ليست
+    اللي الفحص بيقراها بنجاح من نفس المكان."""
+    out = {}
+    for attempt in range(3):
+        try:
+            xml = fetch(FEED)
+            break
+        except Exception as e:
+            print('  feed attempt %d failed: %s' % (attempt + 1, e))
+            time.sleep(3 * (attempt + 1))
+    else:
+        return out
     for e in re.findall(r'<entry>.*?</entry>', xml, re.S):
         vid = re.search(r'<yt:videoId>([^<]+)</yt:videoId>', e)
         pub = re.search(r'<published>([^<]+)</published>', e)
         title = re.search(r'<title>([^<]*)</title>', e)
         if vid and pub:
-            out.append(dict(vid=vid.group(1), iso=pub.group(1),
-                            title=H.unescape(title.group(1)) if title else vid.group(1)))
+            out[vid.group(1)] = dict(iso=pub.group(1),
+                                     title=H.unescape(title.group(1)) if title else '')
     return out
 
 
-def description(vid):
+def video_details(vid):
+    """العنوان والوصف وتاريخ النشر من صفحة المشاهدة نفسها."""
     page = fetch('https://www.youtube.com/watch?v=' + vid)
+    out = {'desc': '', 'title': '', 'iso': ''}
     m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', page)
-    if not m:
-        return ''
-    try:
-        return json.loads('"' + m.group(1) + '"')
-    except Exception:
-        return ''
+    if m:
+        try:
+            out['desc'] = json.loads('"' + m.group(1) + '"')
+        except Exception:
+            out['desc'] = ''
+    # عنوان الحلقة: og:title الأول (ثابت)، وبعده videoDetails.title، وأخيرًا <title>.
+    for pat in (r'<meta property="og:title" content="([^"]*)"',
+                r'"videoDetails":\{[^}]*?"title":"((?:[^"\\]|\\.)*)"',
+                r'<title>([^<]*)</title>'):
+        m = re.search(pat, page)
+        if m:
+            t_ = H.unescape(m.group(1))
+            t_ = re.sub(r'\s*-\s*YouTube$', '', t_).strip()
+            if t_:
+                out['title'] = t_
+                break
+    m = re.search(r'"publishDate":"([^"]+)"', page) or re.search(r'"uploadDate":"([^"]+)"', page)
+    if m:
+        out['iso'] = m.group(1)
+    return out
 
 
 def paragraphs(text):
@@ -105,9 +132,14 @@ def build(vid, title, iso, desc):
           "uploadDate": iso, "inLanguage": "ar",
           "publisher": {"@type": "Organization", "name": "عالم القلوب الصغيرة", "url": SITE},
           "mainEntityOfPage": {"@type": "WebPage", "@id": SITE + vid + ".html"}}
+    if iso:
+        tpl = (tpl.replace('{{DATE_ISO}}', iso).replace('{{DATE_AR}}', ar_date(iso)))
+    else:
+        tpl = tpl.replace('<p class="vmeta">حلقة من قناة عالم القلوب الصغيرة · '
+                          '<time datetime="{{DATE_ISO}}">{{DATE_AR}}</time></p>',
+                          '<p class="vmeta">حلقة من قناة عالم القلوب الصغيرة</p>')
     return (tpl.replace('{{VID}}', vid).replace('{{TITLE}}', H.escape(title))
                .replace('{{DESC}}', H.escape(descr))
-               .replace('{{DATE_ISO}}', iso).replace('{{DATE_AR}}', ar_date(iso))
                .replace('{{BODY}}', body).replace('{{SOURCES}}', sources)
                .replace('{{LD}}', json.dumps(ld, ensure_ascii=False, indent=1)))
 
@@ -128,32 +160,37 @@ def sitemap_add(vid, iso):
 
 
 def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import check_videos
+
     try:
-        entries = feed_entries()
+        videos = check_videos.channel_videos()
     except Exception as e:
-        sys.exit('::error::could not read the channel feed: %s' % e)
-    if not entries:
-        sys.exit('::error::the channel feed returned no videos (zero inputs is a failure)')
-    print('feed entries: %d' % len(entries))
-    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=WINDOW_DAYS)
+        sys.exit('::error::could not read the channel\'s uploads list: %s' % e)
+    if not videos:
+        sys.exit('::error::the channel uploads list came back empty (zero inputs is a failure)')
+    print('videos on the channel: %d' % len(videos))
+
+    dates = feed_entries()
+    print('publish dates from the feed: %d' % len(dates))
+
     made = []
-    for e in entries:
-        d = datetime.datetime.fromisoformat(e['iso'].replace('Z', '+00:00'))
-        if d < cutoff:
-            continue
-        path = e['vid'] + '.html'
+    for vid in sorted(videos):
+        path = vid + '.html'
         if os.path.exists(path):
             continue
-        desc = ''
+        info = {'desc': '', 'title': videos.get(vid, ''), 'iso': ''}
         try:
-            desc = description(e['vid'])
+            info = video_details(vid) or info
         except Exception as ex:
-            print('  description unavailable for %s (%s); using the title' % (e['vid'], ex))
-        io.open(path, 'w', encoding='utf-8').write(build(e['vid'], e['title'], e['iso'], desc))
-        added = sitemap_add(e['vid'], e['iso'])
-        made.append(e['vid'])
+            print('  watch page unavailable for %s (%s)' % (vid, ex))
+        title = info.get('title') or videos.get(vid) or vid
+        iso = info.get('iso') or dates.get(vid, {}).get('iso', '')
+        io.open(path, 'w', encoding='utf-8').write(build(vid, title, iso, info.get('desc', '')))
+        added = sitemap_add(vid, iso)
+        made.append(vid)
         print('  built %s (%d bytes, sitemap %s) · %s'
-              % (path, os.path.getsize(path), 'updated' if added else 'already there', e['title'][:40]))
+              % (path, os.path.getsize(path), 'updated' if added else 'already there', title[:40]))
     print('pages built: %d' % len(made))
     if made:
         print('::notice::auto-built pages for %d video(s) that had none: %s'
