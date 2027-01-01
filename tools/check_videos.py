@@ -54,6 +54,31 @@ def channel_videos():
     return out
 
 
+def live_check(videos, live_url):
+    """كل فيديو: صفحته على الدومين المخدوم لازم ترجع 200 وفيها المشغّل."""
+    bad = []
+    for vid in sorted(videos):
+        # معرّف بيبدأ بـ_ : الملف باسم المعرّف بيبقى redirect، والصفحة الحقيقية
+        # باسم من غير الشرطة السفلية (الـworkflows بتتخطى أي ملف يبدأ بـ_).
+        targets = [vid] + ([vid.lstrip('_')] if vid.startswith('_') else [])
+        ok, why = False, ''
+        for tgt in targets:
+            try:
+                req = urllib.request.Request(live_url % tgt, headers={'User-Agent': UA})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    code, body = r.getcode(), r.read().decode('utf-8', 'replace')
+            except Exception as e:
+                why = 'ERR %s' % e
+                continue
+            if code == 200 and ('youtube.com/embed/' + vid) in body:
+                ok = True
+                break
+            why = 'HTTP %s, player %s' % (code, ('youtube.com/embed/' + vid) in body)
+        if not ok:
+            bad.append((vid, why))
+    return bad
+
+
 def main():
     try:
         videos = channel_videos()
@@ -102,32 +127,23 @@ def main():
     # مصالحة يومية على المخدوم: كل فيديو على القناة لازم صفحته ترجع 200 فعليًا،
     # مش مجرد ملف على الديسك. الـdeploy ممكن يتأخر أو يفشل من غير ما حد ياخد باله.
     LIVE = 'https://msalah3003-blip.github.io/little-hearts-world/%s.html'
-    live_bad = []
-    for vid in sorted(videos):
-        # معرّف بيبدأ بـ_ : الملف باسم المعرّف بيبقى redirect، والصفحة الحقيقية
-        # باسم من غير الشرطة السفلية (الـworkflows بتتخطى أي ملف يبدأ بـ_).
-        targets = [vid] + ([vid.lstrip('_')] if vid.startswith('_') else [])
-        ok_live = False
-        why = ''
-        for tgt in targets:
-            try:
-                req = urllib.request.Request(LIVE % tgt, headers={'User-Agent': UA})
-                with urllib.request.urlopen(req, timeout=20) as r:
-                    code, body = r.getcode(), r.read().decode('utf-8', 'replace')
-            except Exception as e:
-                why = 'ERR %s' % e
-                continue
-            if code == 200 and ('youtube.com/embed/' + vid) in body:
-                ok_live = True
-                break
-            why = 'HTTP %s, player %s' % (code, ('youtube.com/embed/' + vid) in body)
-        if not ok_live:
-            live_bad.append((vid, why))
+    # بعد ما صفحة جديدة تترفع، Pages محتاجة دقيقة تقريبًا تنشرها. في الـCI
+    # بنستنى ونعيد المحاولة بدل ما نفشل على deploy لسه ماخلصش.
+    retries = int(os.environ.get('LIVE_RETRIES', '1'))
+    wait = int(os.environ.get('LIVE_WAIT', '30'))
+    for attempt in range(retries):
+        live_bad = live_check(videos, LIVE)
+        if not live_bad:
+            break
+        if attempt + 1 < retries:
+            print('  %d page(s) not served yet, retrying in %ds' % (len(live_bad), wait))
+            time.sleep(wait)
     print('videos whose served page is not 200 with the player: %d' % len(live_bad))
     for vid, why in live_bad:
         print('  NOT SERVED %s · %s' % (vid, why))
 
     if no_page or no_player or live_bad:
+
         print('FAIL: فيديو على القناة من غير صفحة، أو صفحة من غير مشغّل، أو صفحة مش مخدومة')
         return 1
     print('OK: كل فيديو على القناة له صفحة فيها المشغّل')
