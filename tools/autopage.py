@@ -170,6 +170,14 @@ def sitemap_add(vid, iso):
 
 
 def main():
+    only = ''
+    args = sys.argv[1:]
+    if args and args[0] == '--video':
+        only = args[1] if len(args) > 1 else ''
+    only = only or os.environ.get('VIDEO_ID', '').strip()
+    if only and not re.fullmatch(r'[A-Za-z0-9_-]{11}', only):
+        sys.exit('::error::--video needs an 11-character video id, got %r' % only)
+
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     sys.dont_write_bytecode = True          # من غير __pycache__ في الشجرة
     import check_videos
@@ -185,10 +193,18 @@ def main():
     dates = feed_entries()
     print('publish dates from the feed: %d' % len(dates))
 
+    if only:
+        # زناد من وكيل القناة بعد النشر: حلقة واحدة بس، من غير ما نستنى كرون.
+        if only not in videos:
+            print('::warning::%s is not in the public uploads list yet; building anyway' % only)
+        videos = {only: videos.get(only, '')}
+        print('single-video mode: %s' % only)
+
     made = []
     for vid in sorted(videos):
         path = vid + '.html'
         if os.path.exists(path):
+            print('  %s already has a page: nothing to build' % vid)
             continue
         info = {'desc': '', 'title': videos.get(vid, ''), 'iso': ''}
         try:

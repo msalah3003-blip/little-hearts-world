@@ -27,6 +27,13 @@ on:
       - 'tools/autopage.py'
       - 'tools/page_template.tpl'
   workflow_dispatch:
+    # زناد من وكيل القناة: بعد كل نشر ناجح بيبعت الـvideo id هنا، فالصفحة
+    # بتتبني في ثواني بدل ما نستنى كرون جيت هاب اللي مش بينفّذ جدوله.
+    inputs:
+      video_id:
+        description: 'YouTube video id to build a page for (empty = all missing)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -45,6 +52,8 @@ jobs:
       # مقتبس حرفيًا ومنسوب لها) وبتتضاف للسايت ماب، من غير ما تستنى حد.
       # الصفحة الكاملة بمصادر خارجية بتيجي بعد كده في مراجعة المحتوى.
       - name: page for every episode that has none
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
         run: |
           python3 tools/autopage.py
           git config user.name "video pages bot"
@@ -54,6 +63,7 @@ jobs:
             echo "no page was missing: nothing to commit"
           else
             git commit -m "auto: page for an episode that had none"
+            git pull --rebase --autostash origin main
             git push
           fi
 
